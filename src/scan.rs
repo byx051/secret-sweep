@@ -137,31 +137,68 @@ pub fn scan_line(line: &str, opts: &Options) -> Vec<(&'static str, &'static str,
     out
 }
 
-/// key = "value" or key: 'value' where the key name looks secret and the value looks random
+/// key = "value" or key: 'value' where the key name looks secret and the value looks random.
+/// the operator has to follow the key name directly, so `secret-sweep ... src="https://..."` does not count.
 fn generic(line: &str, min_entropy: f64) -> Option<(usize, String)> {
     let lower = line.to_ascii_lowercase();
-    let key_at = GENERIC_KEYS.iter().filter_map(|k| lower.find(k)).min()?;
-    let rest = &line[key_at..];
-    let op = rest.find(['=', ':'])?;
-    let after = &rest[op + 1..];
-    let trimmed = after.trim_start();
-    let q = trimmed.chars().next()?;
+    let lb = lower.as_bytes();
+    for k in GENERIC_KEYS {
+        let mut from = 0;
+        while let Some(i) = lower[from..].find(k) {
+            let start = from + i;
+            from = start + k.len();
+            if start > 0 && (lb[start - 1].is_ascii_alphanumeric()) && lb[start - 1] != b'_' {
+                continue;
+            }
+            // rest of the identifier, then an optional closing quote, spaces and the operator
+            let mut j = start + k.len();
+            while j < lb.len() && (lb[j].is_ascii_alphanumeric() || lb[j] == b'_' || lb[j] == b'-' || lb[j] == b'.') {
+                j += 1;
+            }
+            if j < lb.len() && matches!(lb[j], b'"' | b'\'') {
+                j += 1;
+            }
+            while j < lb.len() && lb[j] == b' ' {
+                j += 1;
+            }
+            if j + 1 < lb.len() && lb[j] == b':' && lb[j + 1] == b'=' {
+                j += 1;
+            }
+            if j >= lb.len() || !matches!(lb[j], b'=' | b':') {
+                continue;
+            }
+            j += 1;
+            if j < lb.len() && lb[j] == b'>' {
+                j += 1;
+            }
+            while j < lb.len() && lb[j] == b' ' {
+                j += 1;
+            }
+            if let Some(v) = quoted(line, j, min_entropy) {
+                return Some((j, v));
+            }
+        }
+    }
+    None
+}
+
+fn quoted(line: &str, at: usize, min_entropy: f64) -> Option<String> {
+    let rest = &line[at..];
+    let q = rest.chars().next()?;
     if q != '"' && q != '\'' && q != '`' {
         return None;
     }
-    let inner = &trimmed[1..];
-    let close = inner.find(q)?;
-    let val = &inner[..close];
+    let inner = &rest[1..];
+    let val = &inner[..inner.find(q)?];
     let lv = val.to_ascii_lowercase();
-    if val.len() < 12 || val.len() > 200 || val.contains(' ') || PLACEHOLDERS.iter().any(|p| lv.contains(p)) {
+    if val.len() < 12 || val.len() > 200 || val.contains(' ') || val.contains("://") || PLACEHOLDERS.iter().any(|p| lv.contains(p)) {
         return None;
     }
     let kinds = [val.bytes().any(|c| c.is_ascii_lowercase()), val.bytes().any(|c| c.is_ascii_uppercase()), val.bytes().any(|c| c.is_ascii_digit())];
     if kinds.iter().filter(|&&k| k).count() < 2 || entropy(val) < min_entropy {
         return None;
     }
-    let col = line.len() - trimmed.len() + 1;
-    Some((col, val.to_string()))
+    Some(val.to_string())
 }
 
 fn is_binary(buf: &[u8]) -> bool {

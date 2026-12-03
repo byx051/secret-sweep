@@ -197,6 +197,11 @@ mod tests {
         assert!(ids("api_key = \"aaaaaaaaaaaaaaaa\"").is_empty());
         assert!(ids("token = process.env.TOKEN").is_empty());
         assert!(ids("secret = \"your_secret_here_123\"").is_empty());
+        assert_eq!(ids("\"api_key\": \"q8Zt1LmV0xR7cP2wN5kD\","), vec!["generic-secret"]);
+        assert_eq!(ids("const authToken := 'q8Zt1LmV0xR7cP2wN5kD'"), vec!["generic-secret"]); // secret-sweep:ignore (test fixture)
+        // a secret looking word earlier on the line must not adopt an unrelated value
+        assert!(ids("<a href=\"https://github.com/byx051/secret-sweep/releases\"><img src=\"https://img.shields.io/x?a=Bq9\">").is_empty());
+        assert!(ids("tokens are cool, id = \"q8Zt1LmV0xR7cP2wN5kD\"").is_empty());
     }
 
     #[test]
