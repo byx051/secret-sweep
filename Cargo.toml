@@ -1,0 +1,15 @@
+[package]
+name = "secret-sweep"
+version = "1.0.0"
+edition = "2021"
+description = "fast, dependency free scanner for leaked api keys, tokens and private keys in a folder or repo"
+license = "MIT"
+repository = "https://github.com/byx051/secret-sweep"
+keywords = ["secrets", "security", "scanner", "osint", "leaks"]
+categories = ["command-line-utilities"]
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
+codegen-units = 1
